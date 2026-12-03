@@ -1,12 +1,10 @@
 node_modules/
 dist/
 build/
-.next/
-target/
-__pycache__/
-venv/
+coverage/
+*.log
+.DS_Store
 .env
 .env.local
 .env.*.local
-*.log
-.DS_Store
+data/
