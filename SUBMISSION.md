@@ -4,17 +4,21 @@ Fill this in and commit it. This is the first file we open.
 
 ## Links
 
-- **GitHub repository:** <public repo URL>
-- **Live application:** <deployed URL>
+- **GitHub repository:** https://github.com/aryanyadav0703/corkboard
+- **Live application:** https://corkboard-maj1.onrender.com
 
 ## Notes for the reviewer
 
+- **The host sleeps when idle** — Render's free tier spins the service down, so the **first
+  request can take up to ~60 seconds** to wake. Subsequent loads are fast. This is expected
+  behaviour, not a broken deployment.
 - Sign in with the demo accounts below — the **manager** account sees everything (menu, bulk
   edits, CSV export, all orders); the **waiter** accounts are scoped to their own orders.
 - The seed gives the dashboard a live floor: served history for 14 days, a few orders in flight,
-  and **two genuinely slow orders** so the Alerts page and its nav badge have something to show.
+  and several genuinely slow orders so the Alerts page and its nav badge have something to show.
   If you acknowledge one, it comes back in ~10 minutes unless the order reaches Ready — that's the
-  requirement, not a bug.
+  requirement, not a bug. The alert set is computed at read time, so orders become slow in real
+  time as they age.
 - The timeline on any order detail page is genuinely append-only — UPDATE/DELETE on it raises in
   the database, even for a manager, even from raw SQL. Ask me to demo that.
 
