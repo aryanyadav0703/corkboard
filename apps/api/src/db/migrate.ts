@@ -5,12 +5,10 @@ import { createDb } from './index.js';
 
 const schemaPath = new URL('./schema.sql', import.meta.url);
 
-/** Apply schema.sql. Idempotent (IF NOT EXISTS / CREATE OR REPLACE). */
+/** Apply schema.sql. Idempotent (IF NOT EXISTS / CREATE OR REPLACE / DROP TRIGGER IF EXISTS). */
 export async function migrate(db: Db): Promise<void> {
   const sql = await readFile(fileURLToPath(schemaPath), 'utf8');
   await db.transaction(async (tx) => {
-    // re-running must not trip the immutability trigger we are about to redefine
-    await tx.query('DROP TRIGGER IF EXISTS order_events_immutable ON order_events');
     await tx.exec(sql);
   });
 }
