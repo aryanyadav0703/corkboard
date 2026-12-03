@@ -84,3 +84,4 @@ apps/web            React SPA (dashboard, orders, order detail, menu, alerts)
 docs/               architecture / schema / plan / decisions / ai-prompts + ADRs
 CONTEXT.md          the domain glossary (what we call things and why)
 ```
+# corkboard
