@@ -39,7 +39,7 @@ export function exportRoutes(db: Db) {
                    (SELECT COALESCE(string_agg(
                             l.quantity || 'x ' || l.menu_item_name ||
                             CASE WHEN l.status = 'void' THEN ' [VOID: ' || l.void_reason || ']' ELSE '' END,
-                            '; ' ORDER BY l.created_at, l.id), '')
+                            '; ' ORDER BY l.seq), '')
                       FROM order_lines l WHERE l.order_id = o.id) AS items,
                    (SELECT COALESCE(SUM(l.unit_price_cents * l.quantity), 0)
                       FROM order_lines l WHERE l.order_id = o.id AND l.status = 'active')::int AS total_cents

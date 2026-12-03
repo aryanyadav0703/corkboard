@@ -93,7 +93,7 @@ async function loadDetail(db: Db, id: string): Promise<OrderDetail> {
               l.unit_price_cents AS "unitPriceCents", l.quantity, l.instructions, l.status,
               l.void_reason AS "voidReason", l.created_at AS "createdAt",
               (l.unit_price_cents * l.quantity)::int AS "lineTotalCents"
-         FROM order_lines l WHERE l.order_id = $1 ORDER BY l.created_at, l.id`,
+         FROM order_lines l WHERE l.order_id = $1 ORDER BY l.seq`,
       [id],
     )
   ).rows.map((l) => ({ ...l, createdAt: l.createdAt.toISOString() }));
@@ -145,12 +145,13 @@ export function orderRoutes(db: Db) {
         const where: string[] = [];
         const params: unknown[] = [];
 
-        // visibility is decided by role — a waiter can never widen it
+        // visibility is decided by role — a waiter can never widen it.
+        // the staff param is bound only when the predicate actually uses it
         const staffId = request.staff!.id;
-        params.push(staffId);
         if (request.staff!.role === 'waiter' || q.mine) {
+          params.push(staffId);
           where.push(
-            `(o.primary_waiter_id = $1 OR EXISTS (SELECT 1 FROM order_collaborators c WHERE c.order_id = o.id AND c.waiter_id = $1))`,
+            `(o.primary_waiter_id = $${params.length} OR EXISTS (SELECT 1 FROM order_collaborators c WHERE c.order_id = o.id AND c.waiter_id = $${params.length}))`,
           );
         }
         if (!q.includeArchived) where.push('NOT o.archived');
@@ -158,6 +159,7 @@ export function orderRoutes(db: Db) {
           params.push(`%${q.q}%`);
           where.push(`(o.table_number ILIKE $${params.length} OR o.id ILIKE $${params.length})`);
         }
+        // (remaining filters each bind their own numbered placeholder in push order)
         if (q.status) {
           params.push(q.status);
           where.push(`o.status = $${params.length}`);

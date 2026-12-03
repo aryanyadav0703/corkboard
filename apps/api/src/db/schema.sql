@@ -71,6 +71,9 @@ CREATE INDEX IF NOT EXISTS orders_primary_waiter_idx ON orders (primary_waiter_i
 
 CREATE TABLE IF NOT EXISTS order_lines (
   id               TEXT PRIMARY KEY,
+  -- monotonic per-table sequence: created_at alone cannot order lines added in
+  -- the same transaction (now() is transaction-start time), and the UUID id is random
+  seq              BIGINT GENERATED ALWAYS AS IDENTITY,
   order_id         TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   menu_item_id     TEXT NOT NULL REFERENCES menu_items(id),
   -- price + name snapshotted at add-time (docs/adr/0003): later menu changes
@@ -86,7 +89,7 @@ CREATE TABLE IF NOT EXISTS order_lines (
     CHECK (status = 'active' OR (void_reason IS NOT NULL AND char_length(btrim(void_reason)) BETWEEN 1 AND 300))
 );
 
-CREATE INDEX IF NOT EXISTS order_lines_order_idx ON order_lines (order_id);
+CREATE INDEX IF NOT EXISTS order_lines_order_idx ON order_lines (order_id, seq);
 
 CREATE TABLE IF NOT EXISTS order_collaborators (
   order_id  TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
@@ -245,6 +248,7 @@ CREATE OR REPLACE FUNCTION cb_line_update_guard() RETURNS trigger AS $$
 DECLARE ord orders;
 BEGIN
   IF NEW.order_id <> OLD.order_id
+     OR NEW.seq <> OLD.seq
      OR NEW.menu_item_id <> OLD.menu_item_id
      OR NEW.menu_item_name <> OLD.menu_item_name
      OR NEW.unit_price_cents <> OLD.unit_price_cents
