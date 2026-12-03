@@ -14,31 +14,33 @@ import { SUMMARY_SELECT } from './orders.js';
  */
 export function alertRoutes(db: Db, slowOrderMinutes: number, reappearMinutes: number) {
   return async (app: FastifyInstance) => {
-    const scopeSql = (staffId: string, role: string) =>
+    // thresholds bind $1/$2; the scope predicate comes last and binds only
+    // when it is actually in the SQL (waiters) — managers bind nothing extra
+    const scope = (staffId: string, role: string): { pred: string; param?: string } =>
       role === 'manager'
-        ? { pred: 'TRUE', params: [staffId] as unknown[] }
+        ? { pred: 'TRUE' }
         : {
-            pred: `(o.primary_waiter_id = $1 OR EXISTS (SELECT 1 FROM order_collaborators c WHERE c.order_id = o.id AND c.waiter_id = $1))`,
-            params: [staffId] as unknown[],
+            pred: `(o.primary_waiter_id = $3 OR EXISTS (SELECT 1 FROM order_collaborators c WHERE c.order_id = o.id AND c.waiter_id = $3))`,
+            param: staffId,
           };
 
     app.get('/alerts', {
       preHandler: [app.requireAuth],
       handler: async (request) => {
-        const { pred, params } = scopeSql(request.staff!.id, request.staff!.role);
+        const { pred, param } = scope(request.staff!.id, request.staff!.role);
         const sql = `
           ${SUMMARY_SELECT}
           WHERE NOT o.archived
             AND o.status IN ('placed', 'accepted', 'preparing')
-            AND now() - o.placed_at > make_interval(mins => $2)
-            AND (o.alert_acknowledged_at IS NULL OR now() - o.alert_acknowledged_at > make_interval(mins => $3))
+            AND now() - o.placed_at > make_interval(mins => $1::int)
+            AND (o.alert_acknowledged_at IS NULL OR now() - o.alert_acknowledged_at > make_interval(mins => $2::int))
             AND ${pred}
           ORDER BY o.placed_at ASC`;
         const rows = (
           await db.query<OrderSummary & { placedAt: Date; updatedAt: Date; acknowledgedAt: Date | null }>(sql, [
-            ...params,
             slowOrderMinutes,
             reappearMinutes,
+            ...(param !== undefined ? [param] : []),
           ])
         ).rows;
         const items: AlertItem[] = rows.map((r) => ({

@@ -10,10 +10,13 @@
 --   * money is INTEGER cents — never floats
 --   * all timestamps timestamptz; connections run with TIME ZONE 'UTC', so
 --     `x::date` grouping is deterministic across environments
---   * `app.actor_id`    — transaction-local setting set by the API so timeline
---                         triggers can stamp who acted
---   * `app.seed_now`    — transaction-local clock override used by the seed
---                         script to write realistic backdated history
+--   * `app.actor_id` — transaction-local setting set by the API so timeline
+--     triggers can stamp who acted
+--   * `app.seed_now` — transaction-local clock override used by the seed
+--     script to write realistic backdated history
+--
+-- The file is re-runnable: tables use IF NOT EXISTS, functions use
+-- CREATE OR REPLACE, and every trigger is preceded by DROP TRIGGER IF EXISTS.
 
 CREATE TABLE IF NOT EXISTS staff (
   id            TEXT PRIMARY KEY,
@@ -113,7 +116,7 @@ CREATE TABLE IF NOT EXISTS order_events (
 CREATE INDEX IF NOT EXISTS order_events_order_idx ON order_events (order_id, id);
 
 -- =====================================================================
--- Helper: the "now" a trigger should stamp — overridable by the seed script.
+-- Helper: the "now"/"who" a trigger should stamp — overridable by the seed.
 -- =====================================================================
 CREATE OR REPLACE FUNCTION cb_now() RETURNS timestamptz AS $$
   SELECT COALESCE(NULLIF(current_setting('app.seed_now', TRUE), '')::timestamptz, now());
@@ -132,8 +135,11 @@ BEGIN
   RETURN NEW;
 END $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS menu_items_touch ON menu_items;
 CREATE TRIGGER menu_items_touch BEFORE UPDATE ON menu_items
   FOR EACH ROW EXECUTE FUNCTION cb_touch();
+
+DROP TRIGGER IF EXISTS orders_touch ON orders;
 CREATE TRIGGER orders_touch BEFORE UPDATE ON orders
   FOR EACH ROW EXECUTE FUNCTION cb_touch();
 
@@ -168,6 +174,7 @@ BEGIN
   RETURN NEW;
 END $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS orders_status_guard ON orders;
 CREATE TRIGGER orders_status_guard BEFORE UPDATE OF status ON orders
   FOR EACH ROW EXECUTE FUNCTION cb_order_status_guard();
 
@@ -185,6 +192,7 @@ BEGIN
   RETURN NEW;
 END $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS orders_event_status ON orders;
 CREATE TRIGGER orders_event_status AFTER UPDATE OF status ON orders
   FOR EACH ROW EXECUTE FUNCTION cb_order_event_status();
 
@@ -203,6 +211,7 @@ BEGIN
   RETURN NEW;
 END $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS orders_event_flags ON orders;
 CREATE TRIGGER orders_event_flags AFTER UPDATE ON orders
   FOR EACH ROW EXECUTE FUNCTION cb_order_event_flags();
 
@@ -225,6 +234,7 @@ BEGIN
   RETURN NEW;
 END $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS order_lines_insert_guard ON order_lines;
 CREATE TRIGGER order_lines_insert_guard BEFORE INSERT ON order_lines
   FOR EACH ROW EXECUTE FUNCTION cb_line_insert_guard();
 
@@ -239,6 +249,7 @@ BEGIN
   RETURN NEW;
 END $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS order_lines_event_insert ON order_lines;
 CREATE TRIGGER order_lines_event_insert AFTER INSERT ON order_lines
   FOR EACH ROW EXECUTE FUNCTION cb_line_event_insert();
 
@@ -279,6 +290,7 @@ BEGIN
   RETURN NEW;
 END $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS order_lines_update_guard ON order_lines;
 CREATE TRIGGER order_lines_update_guard BEFORE UPDATE ON order_lines
   FOR EACH ROW EXECUTE FUNCTION cb_line_update_guard();
 
@@ -294,6 +306,7 @@ BEGIN
   RETURN NEW;
 END $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS order_lines_event_void ON order_lines;
 CREATE TRIGGER order_lines_event_void AFTER UPDATE ON order_lines
   FOR EACH ROW EXECUTE FUNCTION cb_line_event_void();
 
@@ -320,6 +333,7 @@ BEGIN
   RETURN NEW;
 END $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS order_collaborators_guard ON order_collaborators;
 CREATE TRIGGER order_collaborators_guard BEFORE INSERT ON order_collaborators
   FOR EACH ROW EXECUTE FUNCTION cb_collaborator_guard();
 
@@ -333,6 +347,7 @@ BEGIN
   RETURN NEW;
 END $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS order_collaborators_event ON order_collaborators;
 CREATE TRIGGER order_collaborators_event AFTER INSERT ON order_collaborators
   FOR EACH ROW EXECUTE FUNCTION cb_collaborator_event();
 
@@ -346,5 +361,6 @@ BEGIN
   RAISE EXCEPTION 'order timeline events are immutable' USING ERRCODE = 'CB002';
 END $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS order_events_immutable ON order_events;
 CREATE TRIGGER order_events_immutable BEFORE UPDATE OR DELETE ON order_events
   FOR EACH ROW EXECUTE FUNCTION cb_events_immutable();

@@ -1,5 +1,6 @@
 import { buildServer } from './app.js';
-import { createDb, migrate } from './db/index.js';
+import { createDb } from './db/index.js';
+import { migrate } from './db/migrate.js';
 import { localDataDir } from './db/pglite.js';
 import { config } from './config.js';
 

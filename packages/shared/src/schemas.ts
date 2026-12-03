@@ -3,6 +3,14 @@ import { ORDER_STATUSES } from './order-rules.js';
 
 const trimmed = (min: number, max: number) => z.string().transform((s) => s.trim()).pipe(z.string().min(min).max(max));
 
+/** Query-param string that drops empty values instead of rejecting them —
+ *  a cleared filter input in the UI arrives as `waiterId=`, not an absent param. */
+const optionalQuery = (max: number) =>
+  z.preprocess(
+    (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    trimmed(1, max).optional(),
+  );
+
 /* ---------- auth ---------- */
 
 export const loginSchema = z.object({
@@ -77,9 +85,9 @@ export const collaboratorAddSchema = z.object({
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD');
 
 export const ordersQuerySchema = z.object({
-  q: trimmed(0, 40).optional(),
+  q: optionalQuery(40),
   status: z.enum(ORDER_STATUSES).optional(),
-  waiterId: z.string().min(1).optional(),
+  waiterId: optionalQuery(64),
   date: dateStr.optional(),
   sort: z.enum(['placed_at', 'status', 'table_number']).default('placed_at'),
   dir: z.enum(['asc', 'desc']).default('desc'),

@@ -143,6 +143,22 @@ async function seedOrder(db: Db, spec: SeedOrderSpec): Promise<void> {
     );
   }
 
+  // voids must land while the order is still open — the DB forbids voiding
+  // after Served/Cancelled, exactly like real service
+  for (const line of spec.lines) {
+    if (!line.void) continue;
+    const at = new Date(t0 + line.void.afterMin * 60_000);
+    await db.query(`SELECT set_config('app.seed_now', $1, true), set_config('app.actor_id', $2, true)`, [
+      at.toISOString(),
+      spec.waiter.id,
+    ]);
+    await db.query(
+      `UPDATE order_lines l SET status = 'void', void_reason = $1
+         FROM orders o WHERE l.order_id = o.id AND o.id = $2 AND l.menu_item_id = $3 AND l.status = 'active'`,
+      [line.void.reason, orderId, line.item.id],
+    );
+  }
+
   // walk the real lifecycle to the final state — the status guard validates
   // every step and the timeline triggers record each one
   const chain: Array<'accepted' | 'preparing' | 'ready' | 'served' | 'cancelled'> =
@@ -167,20 +183,6 @@ async function seedOrder(db: Db, spec: SeedOrderSpec): Promise<void> {
       actor,
     ]);
     await db.query(`UPDATE orders SET status = $1 WHERE id = $2`, [step, orderId]);
-  }
-
-  for (const line of spec.lines) {
-    if (!line.void) continue;
-    const at = new Date(t0 + line.void.afterMin * 60_000);
-    await db.query(`SELECT set_config('app.seed_now', $1, true), set_config('app.actor_id', $2, true)`, [
-      at.toISOString(),
-      spec.waiter.id,
-    ]);
-    await db.query(
-      `UPDATE order_lines l SET status = 'void', void_reason = $1
-         FROM orders o WHERE l.order_id = o.id AND o.id = $2 AND l.menu_item_id = $3 AND l.status = 'active'`,
-      [line.void.reason, orderId, line.item.id],
-    );
   }
 
   if (spec.note) {
@@ -209,7 +211,7 @@ async function seedOrder(db: Db, spec: SeedOrderSpec): Promise<void> {
     await db.query(
       `UPDATE orders SET alert_acknowledged_at = now() - ($1 || ' minutes')::interval WHERE id = $2`,
       [String(spec.acknowledgedAlertMinutesAgo), orderId],
-    ]);
+    );
   }
 }
 
