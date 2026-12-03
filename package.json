@@ -18,5 +18,10 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "apps/web/package": {
+    "json#devDependencies": {
+      "@types/react-dom": "^19.2.0"
+    }
   }
 }
